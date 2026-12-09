@@ -3,11 +3,11 @@
 //! Loads a synthetic `.atm` that bit-bangs the speaker (8255 PC2) and confirms
 //! the runtime pushes a non-empty waveform into the `AudioPacket` it plumbs.
 
+use emu198x_runtime_acorn_atom::{AtomRuntime, Model};
 use emu198x_shell::{
     AudioCapture, HostIo, MachineCore, MachineTime, MediaImage, MediaKind, MediaSet, NullFrameSink,
     NullTraceSink,
 };
-use runtime_acorn_atom::{AtomRuntime, Model};
 
 /// Build a `.atm`: 16-byte (blank) name, LE load/exec/length, then the body.
 fn atm(load: u16, exec: u16, body: &[u8]) -> Vec<u8> {

@@ -6,10 +6,10 @@
 //! the shared `MachineCore` surface, so it needs no firmware and runs on every
 //! push.
 
+use emu198x_runtime_acorn_atom::{AtomRuntime, Model};
 use emu198x_shell::{
     HostIo, MachineCore, MachineTime, NullAudioSink, NullFrameSink, NullTraceSink,
 };
-use runtime_acorn_atom::{AtomRuntime, Model};
 
 const MODEL: Model = Model::AtomBase;
 const WARMUP: u64 = 50_000;

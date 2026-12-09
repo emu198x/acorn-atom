@@ -6,7 +6,7 @@
 //! hand-assembled **synthetic** ROM, so CI covers the printer wiring without the
 //! copyrighted MOS (`test-rom-policy` Tier 3).
 
-use machine_acorn_atom::AcornAtom;
+use emu198x_machine_acorn_atom::AcornAtom;
 
 /// A 24 KB ROM whose reset vector ($FFFC) points at a program at $D000 that sets
 /// VIA port A to all-outputs, puts CA2 in pulse-output (`/STROBE`) mode, then

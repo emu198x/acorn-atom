@@ -10,8 +10,8 @@
 //! the MOS). [`key_from_name`] resolves each name to a base key plus whether
 //! SHIFT is held, and [`apply_input_event`] brackets the base key with SHIFT.
 
+use emu198x_machine_acorn_atom::{AcornAtom, AtomKey};
 use emu198x_shell::InputEvent;
-use machine_acorn_atom::{AcornAtom, AtomKey};
 
 pub(crate) fn apply_input_event(machine: &mut AcornAtom, event: &InputEvent) {
     if let InputEvent::Key { name, pressed } = event

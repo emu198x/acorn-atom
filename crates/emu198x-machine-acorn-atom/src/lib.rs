@@ -60,7 +60,7 @@ pub use input::AtomKey;
 pub use keyboard::KeyboardState;
 pub use vdg::{FB_HEIGHT, FB_WIDTH, Mc6847};
 
-use common_acorn_cassette::{CassetteReceiver, TapePulse};
+use emu198x_common_acorn_cassette::{CassetteReceiver, TapePulse};
 use emu198x_intel_8255::Ppi8255;
 use emu198x_mos_6502::M6502;
 use emu198x_mos_via_6522::Via6522;
@@ -1043,7 +1043,10 @@ mod tests {
         let mut saw_carrier = false;
         while !receiver.finished() {
             receiver.advance(1000, &mut |event| {
-                if matches!(event, common_acorn_cassette::CassetteEvent::HighTone) {
+                if matches!(
+                    event,
+                    emu198x_common_acorn_cassette::CassetteEvent::HighTone
+                ) {
                     saw_carrier = true;
                 }
             });

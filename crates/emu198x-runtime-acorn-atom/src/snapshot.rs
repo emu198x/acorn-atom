@@ -5,8 +5,8 @@
 //! envelope that cold-booted from the ROM. Mirrors the SG-1000 / Game Boy shape:
 //! a borrowing envelope for encode (no clone), an owning envelope for decode.
 
+use emu198x_machine_acorn_atom::AcornAtom;
 use emu198x_shell::{MachineCore, MachineError, MachineTime};
-use machine_acorn_atom::AcornAtom;
 use serde::{Deserialize, Serialize};
 
 use crate::runtime::AtomRuntime;
@@ -85,7 +85,7 @@ mod tests {
 
     #[test]
     fn restore_preserves_in_flight_via_strobes_and_future_printer_bytes() {
-        use machine_acorn_atom::AcornAtom;
+        use emu198x_machine_acorn_atom::AcornAtom;
 
         for mode in [0x08, 0x0A] {
             for cut in 0..16 {

@@ -7,7 +7,7 @@
 //! keyboard, and reads a pressed key — with a hand-assembled **synthetic** ROM,
 //! so CI covers the boot + keyboard wiring without any ROM placement.
 
-use machine_acorn_atom::{AcornAtom, AtomKey};
+use emu198x_machine_acorn_atom::{AcornAtom, AtomKey};
 
 /// A 24 KB ROM whose reset vector ($FFFC) points at a tiny program at $D000 that
 /// sets the 8255's mode as the MOS does, then loops: drive keyboard column 6 on port A ($B000), read the row lines back on

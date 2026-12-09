@@ -16,7 +16,7 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-use machine_acorn_atom::{AcornAtom, AtomKey};
+use emu198x_machine_acorn_atom::{AcornAtom, AtomKey};
 
 fn rom() -> Vec<u8> {
     let path = env::var("EMU198X_ATOM_ROM")
@@ -175,8 +175,8 @@ fn os_saves_and_loads_a_program() {
 #[test]
 #[ignore = "FIXTURE: needs a real Atom ROM — run with --ignored"]
 fn os_saves_to_uef_then_loads_the_uef_back() {
-    use common_acorn_cassette::demodulate_blocks;
-    use common_acorn_cassette::uef::{encode_blocks, parse};
+    use emu198x_common_acorn_cassette::demodulate_blocks;
+    use emu198x_common_acorn_cassette::uef::{encode_blocks, parse};
 
     let mut sys = AcornAtom::new(rom(), 0x3000);
     for _ in 0..120 {

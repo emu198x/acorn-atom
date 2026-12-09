@@ -13,8 +13,8 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-use common_acorn_cassette::uef::parse;
-use machine_acorn_atom::{AcornAtom, AtomKey};
+use emu198x_common_acorn_cassette::uef::parse;
+use emu198x_machine_acorn_atom::{AcornAtom, AtomKey};
 
 fn home() -> PathBuf {
     PathBuf::from(env::var("HOME").expect("HOME set"))

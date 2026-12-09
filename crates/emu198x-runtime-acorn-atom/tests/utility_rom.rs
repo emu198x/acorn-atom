@@ -1,7 +1,7 @@
 //! Utility-ROM slot ($A000) for the Acorn Atom (#376).
 
+use emu198x_runtime_acorn_atom::{AtomRuntime, Model};
 use emu198x_shell::{MachineCore, MachineError, MediaImage, MediaKind, MediaSet, ResetKind};
-use runtime_acorn_atom::{AtomRuntime, Model};
 
 fn runtime() -> AtomRuntime {
     AtomRuntime::new(Model::AtomFull, vec![0u8; 24 * 1024])

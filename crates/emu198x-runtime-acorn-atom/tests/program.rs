@@ -3,8 +3,8 @@
 //! Drives the runtime's `MediaKind::Program` / `program-1` path with synthetic
 //! `.atm` images, so no external firmware or media is needed.
 
+use emu198x_runtime_acorn_atom::{AtomRuntime, Model};
 use emu198x_shell::{MachineCore, MachineError, MediaImage, MediaKind, MediaSet};
-use runtime_acorn_atom::{AtomRuntime, Model};
 
 /// Build a `.atm`: 16-byte name, LE load/exec/length, then the body.
 fn atm(name: &str, load: u16, exec: u16, body: &[u8]) -> Vec<u8> {

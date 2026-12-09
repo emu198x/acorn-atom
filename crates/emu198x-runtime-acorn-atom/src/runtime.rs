@@ -1,12 +1,12 @@
 //! Runtime wrapper for the Acorn Atom.
 
-use common_acorn_cassette::TapePulse;
+use emu198x_common_acorn_cassette::TapePulse;
+use emu198x_machine_acorn_atom::AcornAtom;
 use emu198x_shell::{
     AudioPacket, CapabilitySet, ControlCommand, FirmwareSet, FramePacket, HostIo, MachineCore,
     MachineError, MachineProfile, MachineTime, MediaKind, MediaSet, PixelFormat, ResetKind,
     RunResult, StopReason,
 };
-use machine_acorn_atom::AcornAtom;
 
 use crate::input::apply_input_event;
 use crate::profiles::{BIOS_FIRMWARE_ID, Model, profile_for};
@@ -137,11 +137,11 @@ impl AtomRuntime {
         const LEADER_CYCLES: u16 = 4800;
         let machine = self.machine.as_mut()?;
         let pulses = machine.take_tape_output();
-        let blocks = common_acorn_cassette::demodulate_blocks(pulses);
+        let blocks = emu198x_common_acorn_cassette::demodulate_blocks(pulses);
         if blocks.is_empty() {
             return None;
         }
-        Some(common_acorn_cassette::uef::encode_blocks(
+        Some(emu198x_common_acorn_cassette::uef::encode_blocks(
             &blocks,
             LEADER_CYCLES,
         ))
@@ -353,13 +353,12 @@ impl MachineCore for AtomRuntime {
             let slot = image.slot.as_ref();
             match image.kind {
                 MediaKind::Tape if slot == "tape-1" => {
-                    let tape =
-                        common_acorn_cassette::uef::parse(image.bytes).map_err(|reason| {
-                            MachineError::InvalidMedia {
-                                slot: slot.to_owned(),
-                                reason: reason.to_string(),
-                            }
-                        })?;
+                    let tape = emu198x_common_acorn_cassette::uef::parse(image.bytes).map_err(
+                        |reason| MachineError::InvalidMedia {
+                            slot: slot.to_owned(),
+                            reason: reason.to_string(),
+                        },
+                    )?;
                     if let Some(machine) = self.machine.as_mut() {
                         machine.insert_tape(tape.pulses.clone());
                     }

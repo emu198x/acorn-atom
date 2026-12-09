@@ -2,7 +2,7 @@
 
 use std::{env, fs, path::PathBuf};
 
-use machine_acorn_atom::{AcornAtom, AtomKey};
+use emu198x_machine_acorn_atom::{AcornAtom, AtomKey};
 
 fn tap(machine: &mut AcornAtom, key: AtomKey) {
     machine.press_key(key);

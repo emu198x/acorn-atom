@@ -3,8 +3,8 @@
 //! Drives the runtime's UEF tape path end to end with a synthetic 24 KiB ROM, so
 //! no external firmware is needed.
 
+use emu198x_runtime_acorn_atom::{AtomRuntime, Model};
 use emu198x_shell::{MachineCore, MachineError, MediaImage, MediaKind, MediaSet, ResetKind};
-use runtime_acorn_atom::{AtomRuntime, Model};
 
 /// A minimal valid UEF: magic + version, a carrier tone, and one data byte.
 fn uef_with_byte(byte: u8) -> Vec<u8> {

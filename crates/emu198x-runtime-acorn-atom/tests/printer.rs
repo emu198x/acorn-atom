@@ -1,10 +1,10 @@
 //! Centronics-printer flush for the Acorn Atom (#699).
 //!
 //! The end-to-end VIA -> /STROBE -> captured-byte path is proven in
-//! `machine-acorn-atom`'s `printer.rs`; here we just check the runtime's flush
+//! `emu198x-machine-acorn-atom`'s `printer.rs`; here we just check the runtime's flush
 //! wiring (`--save-print`).
 
-use runtime_acorn_atom::{AtomRuntime, Model};
+use emu198x_runtime_acorn_atom::{AtomRuntime, Model};
 
 #[test]
 fn flush_printer_output_is_none_when_nothing_was_printed() {

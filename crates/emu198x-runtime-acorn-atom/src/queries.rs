@@ -1,7 +1,7 @@
 //! Family-owned query surface for the Acorn Atom runtime.
 
+use emu198x_machine_acorn_atom::AcornAtom;
 use emu198x_shell::{QueryError, QueryResult, SessionQueryProvider};
-use machine_acorn_atom::AcornAtom;
 use serde_json::json;
 
 use crate::runtime::AtomRuntime;
