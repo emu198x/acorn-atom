@@ -4,7 +4,7 @@ description = "Acorn Atom (1980) — 6502 + MC6847 text-mode VDG + 8255 PPI"
 # Published, and versioned on its own, since 2026-12-09, when its family
 # moved to its own repository
 # (decisions/workspace-shape.md, § Amendment 2026-11-02).
-version = "0.53.3"
+version = "0.53.4"
 edition.workspace = true
 license.workspace = true
 homepage.workspace = true
