@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.4](https://github.com/emu198x/acorn-atom/compare/emu198x-machine-acorn-atom-v0.53.3...emu198x-machine-acorn-atom-v0.53.4) - 2026-12-22
+
+### Fixed
+
+- show the project's homepage on crates.io
+
 ### Changed
 
 - First release under the `emu198x-machine-acorn-atom` name. Until now the crate was

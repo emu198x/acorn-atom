@@ -5,7 +5,7 @@ edition.workspace = true
 # Published, and versioned on its own, since 2026-12-09, when its family
 # moved to its own repository
 # (decisions/workspace-shape.md, § Amendment 2026-11-02).
-version = "0.54.0"
+version = "0.54.1"
 license.workspace = true
 homepage.workspace = true
 repository.workspace = true
@@ -15,7 +15,7 @@ emu198x-common-acorn-cassette = { version = "0.53.0", features = ["uef"] }
 emu198x-shell = "0.45.0"
 emu198x-motorola-vdg-6847 = "0.1.0"
 format198x-acorn-atom-atm = "0.1.0"
-emu198x-machine-acorn-atom = { path = "../emu198x-machine-acorn-atom", version = "0.53.0" }
+emu198x-machine-acorn-atom = { path = "../emu198x-machine-acorn-atom", version = "0.53.4" }
 postcard = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
