@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.0](https://github.com/emu198x/acorn-atom/compare/emu198x-runtime-acorn-atom-v0.53.3...emu198x-runtime-acorn-atom-v0.54.0) - 2026-12-22
+
+### Added
+
+- [**breaking**] move the runtime to shell 0.45
+
 ### Changed
 
 - First release under the `emu198x-runtime-acorn-atom` name. Until now the crate was

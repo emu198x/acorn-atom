@@ -257,7 +257,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-runtime-acorn-atom"
-version = "0.53.3"
+version = "0.54.0"
 dependencies = [
  "emu198x-common-acorn-cassette",
  "emu198x-machine-acorn-atom",
