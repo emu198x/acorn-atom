@@ -11,7 +11,7 @@ repository.workspace = true
 
 [dependencies]
 emu198x-common-acorn-cassette = { version = "0.53.0", features = ["uef"] }
-emu198x-shell = { workspace = true }
+emu198x-shell = "0.45.0"
 emu198x-motorola-vdg-6847 = "0.1.0"
 format198x-acorn-atom-atm = "0.1.0"
 emu198x-machine-acorn-atom = { path = "../emu198x-machine-acorn-atom", version = "0.53.0" }
