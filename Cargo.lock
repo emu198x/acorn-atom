@@ -248,9 +248,9 @@ dependencies = [
 
 [[package]]
 name = "emu198x-motorola-vdg-6847"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bf91f981e703856fc885158411def6ffce4004a0c9e4991fe7cd37a5caf81b4"
+checksum = "f5429ebf148245c6337fca814ae0abafa9c6f5d503554eebe5fd3795253e4602"
 dependencies = [
  "serde",
 ]
