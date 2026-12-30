@@ -288,8 +288,8 @@ impl AcornAtom {
         let start = self.master_clock;
         self.vdg.take_frame_complete();
         let mut completed = false;
-        for _ in 0..200_000 {
-            self.tick();
+        while self.master_clock - start < 200_000 {
+            self.run_ahead();
             if self.vdg.take_frame_complete() {
                 completed = true;
                 break;
@@ -310,11 +310,100 @@ impl AcornAtom {
         self.ppi.input_b = !self.keyboard.read_row(column);
     }
 
+    /// Run the CPU ahead of the other chips to the end of the field, or until
+    /// the 6522 could change a pin, bringing each chip up to the CPU before an
+    /// access that could notice it. Ends after an access to the 6522.
+    fn run_ahead(&mut self) {
+        let start = self.master_clock;
+        // The tick that starts a field completes a frame, so leave it out.
+        let field_left = FIELD_TICKS - 1 - start % FIELD_TICKS;
+        let quiet = u64::from(self.via.quiet_ticks()).min(field_left);
+        if quiet < 2 {
+            self.tick();
+            return;
+        }
+        let end = start + quiet;
+        let mut played = start;
+        let mut sampled = start;
+        let mut via_met = false;
+        self.cpu.irq = self.via.irq;
+        while self.master_clock < end && !via_met {
+            self.master_clock += 1;
+            self.cpu.tick();
+            // The tape, picture and 6522 move before the CPU's access in a
+            // tick; the speaker and tape output are sampled after it.
+            match self.cpu.addr {
+                0x8000..=0x97FF if !self.cpu.rw => self.draw_to_beam(),
+                0xB000..=0xB003 => {
+                    if self.cpu.rw {
+                        self.play_tape(self.master_clock - played);
+                        played = self.master_clock;
+                    } else {
+                        self.draw_to_beam();
+                    }
+                    // Even a read can move port C's lines, by moving inputs
+                    // the program has not made outputs.
+                    self.sample_outputs(sampled, self.master_clock - 1);
+                    sampled = self.master_clock - 1;
+                }
+                0xB800..=0xBBFF => {
+                    self.via.run((self.master_clock - start) as u32);
+                    via_met = true;
+                }
+                _ => {}
+            }
+            self.access_bus();
+        }
+        if via_met {
+            self.latch_printer_byte();
+        } else {
+            self.via.run(quiet as u32);
+        }
+        self.play_tape(self.master_clock - played);
+        self.draw_to_beam();
+        self.sample_outputs(sampled, self.master_clock);
+    }
+
+    /// Advance the tape so PC5 reflects the current line level when the COS
+    /// samples it. No motor relay — it runs while loaded.
+    fn play_tape(&mut self, ticks: u64) {
+        self.cassette.advance(ticks * NS_PER_TICK, &mut |_| {});
+    }
+
+    /// Serve the CPU's access for the current tick.
+    fn access_bus(&mut self) {
+        if self.cpu.rw {
+            self.cpu.data_in = self.mem_read(self.cpu.addr);
+        } else {
+            self.mem_write(self.cpu.addr, self.cpu.data);
+        }
+    }
+
+    /// Record the speaker and cassette output for the ticks after `from`, up
+    /// to and including `to`. Port C must have held still for all of them.
+    fn sample_outputs(&mut self, from: u64, to: u64) {
+        self.run_audio(to - from);
+        self.capture_tape_output(from, to);
+    }
+
     fn tick(&mut self) {
         self.master_clock += 1;
-        // Advance the tape so PC5 reflects the current line level when the COS
-        // samples it this tick. No motor relay — it runs while loaded.
-        self.cassette.advance(NS_PER_TICK, &mut |_| {});
+        self.play_tape(1);
+        self.draw_to_beam();
+        // The 8255 keyboard is polled, but the 6522 VIA can interrupt (printer
+        // /ACK on CA1, or its timers); it is the Atom's only IRQ source. An idle,
+        // unconfigured VIA never asserts, so this stays low until a program
+        // programs it.
+        self.via.tick();
+        self.cpu.irq = self.via.irq;
+        self.cpu.tick();
+        self.access_bus();
+        self.latch_printer_byte();
+        self.sample_outputs(self.master_clock - 1, self.master_clock);
+    }
+
+    /// Draw every display byte the beam has crossed by the current tick.
+    fn draw_to_beam(&mut self) {
         // Derive the active beam dot (line × 256 + pixel) from the same 50 Hz
         // field clock that drives PC7 field-sync, so the VDG tracks the field a
         // beam-racing program races. PC7 is high for the first `FIELD_ACTIVE_TICKS`
@@ -330,18 +419,9 @@ impl AcornAtom {
         self.vdg.tick(active_dot, |addr| {
             video_ram.get(addr as usize).copied().unwrap_or(0)
         });
-        // The 8255 keyboard is polled, but the 6522 VIA can interrupt (printer
-        // /ACK on CA1, or its timers); it is the Atom's only IRQ source. An idle,
-        // unconfigured VIA never asserts, so this stays low until a program
-        // programs it.
-        self.via.tick();
-        self.cpu.irq = self.via.irq;
-        self.cpu.tick();
-        if self.cpu.rw {
-            self.cpu.data_in = self.mem_read(self.cpu.addr);
-        } else {
-            self.mem_write(self.cpu.addr, self.cpu.data);
-        }
+    }
+
+    fn latch_printer_byte(&mut self) {
         // Latch a byte to the printer on the falling edge of CA2 (/STROBE): in
         // pulse/handshake mode the VIA drops it for one cycle when the COS writes
         // port A, which is exactly when the Centronics data is valid.
@@ -350,8 +430,6 @@ impl AcornAtom {
             self.printer_output.push(self.via.port_a_drive_state());
         }
         self.prev_strobe = strobe;
-        self.tick_audio();
-        self.capture_tape_output();
     }
 
     /// Drain the bytes the COS has sent to the Centronics printer since the last
@@ -360,28 +438,45 @@ impl AcornAtom {
         std::mem::take(&mut self.printer_output)
     }
 
-    /// Sample the cassette OUTPUT line this tick and accumulate it as a waveform.
+    /// Sample the cassette OUTPUT line for the ticks after `from`, up to and
+    /// including `to`, and accumulate it as a waveform.
     ///
     /// MAME `atom.cpp`: the output level is `pc0 && !(pc1 && !hz2400)` — PC0 is the
     /// master enable, PC1 gates the free-running 2.4 kHz reference onto the line.
     /// We track edges; each edge closes a half-period, which is paired with the
     /// next into one [`TapePulse::Cycles`] (a long low run becomes a gap).
-    fn capture_tape_output(&mut self) {
-        let hz2400 = (self.master_clock % TONE_PERIOD_TICKS) < TONE_PERIOD_TICKS / 2;
+    fn capture_tape_output(&mut self, from: u64, to: u64) {
         let port_c = self.ppi.port_c();
         let pc0 = port_c & 0x01 != 0;
         let pc1 = port_c & 0x02 != 0;
-        // `pc0 && !(pc1 && !hz2400)` (MAME), De Morgan'd to satisfy clippy.
-        let level = pc0 && (!pc1 || hz2400);
-
-        if level == self.tape_out_level {
-            self.tape_out_seg_ns = self.tape_out_seg_ns.saturating_add(NS_PER_TICK as u32);
-            return;
+        let mut tick = from + 1;
+        while tick <= to {
+            let phase = tick % TONE_PERIOD_TICKS;
+            let hz2400 = phase < TONE_PERIOD_TICKS / 2;
+            // `pc0 && !(pc1 && !hz2400)` (MAME), De Morgan'd to satisfy clippy.
+            let level = pc0 && (!pc1 || hz2400);
+            // The level holds until the reference tone next changes, or for
+            // good while the tone does not reach the line.
+            let mut held = to + 1 - tick;
+            if pc0 && pc1 {
+                let edge = if hz2400 {
+                    TONE_PERIOD_TICKS / 2
+                } else {
+                    TONE_PERIOD_TICKS
+                };
+                held = held.min(edge - phase);
+            }
+            let held_ns = (held * NS_PER_TICK) as u32;
+            if level == self.tape_out_level {
+                self.tape_out_seg_ns = self.tape_out_seg_ns.saturating_add(held_ns);
+            } else {
+                // Edge: the line held `tape_out_level` for `tape_out_seg_ns`.
+                self.close_tape_half_period(self.tape_out_level, self.tape_out_seg_ns);
+                self.tape_out_level = level;
+                self.tape_out_seg_ns = held_ns;
+            }
+            tick += held;
         }
-        // Edge: the line held `tape_out_level` for `tape_out_seg_ns`.
-        self.close_tape_half_period(self.tape_out_level, self.tape_out_seg_ns);
-        self.tape_out_level = level;
-        self.tape_out_seg_ns = NS_PER_TICK as u32;
     }
 
     /// Fold one completed output half-period into the captured pulse stream.
@@ -422,9 +517,9 @@ impl AcornAtom {
     /// the 1 MHz master clock to the 48 kHz output rate with a fractional
     /// accumulator. A high PC2 drives the cone one way, low the other — so a
     /// program toggling the bit makes a square-wave tone.
-    fn tick_audio(&mut self) {
-        self.audio_accum += AUDIO_SAMPLE_RATE;
-        if self.audio_accum >= ATOM_CLOCK_HZ {
+    fn run_audio(&mut self, ticks: u64) {
+        self.audio_accum += AUDIO_SAMPLE_RATE * ticks;
+        while self.audio_accum >= ATOM_CLOCK_HZ {
             self.audio_accum -= ATOM_CLOCK_HZ;
             let sample = if self.ppi.port_c() & SPEAKER_BIT != 0 {
                 0.5
@@ -650,6 +745,191 @@ impl AcornAtom {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Random(u32);
+
+    impl Random {
+        fn below(&mut self, limit: usize) -> usize {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 17;
+            self.0 ^= self.0 << 5;
+            (self.0 >> 8) as usize % limit
+        }
+
+        fn byte(&mut self) -> u8 {
+            self.below(256) as u8
+        }
+
+        fn pick(&mut self, from: &[u8]) -> u8 {
+            from[self.below(from.len())]
+        }
+    }
+
+    /// LDA #value; STA addr
+    fn store(code: &mut Vec<u8>, value: u8, addr: u16) {
+        code.extend([0xA9, value, 0x8D, addr as u8, (addr >> 8) as u8]);
+    }
+
+    /// Straight-line code that draws, works the 8255 and 6522, and waits.
+    fn random_code(random: &mut Random, length: usize) -> Vec<u8> {
+        let mut code = Vec::new();
+        while code.len() < length {
+            match random.below(14) {
+                0 | 1 => {
+                    let addr = 0x8000 + random.below(0x1800) as u16;
+                    store(&mut code, random.byte(), addr);
+                }
+                2 => {
+                    let [low, high] = (0x8000 + random.below(0x1700) as u16).to_le_bytes();
+                    // LDX #n; loop: TXA; STA addr,X; DEX; BNE loop
+                    code.extend([0xA2, random.byte(), 0x8A, 0x9D, low, high]);
+                    code.extend([0xCA, 0xD0, 0xF9]);
+                }
+                3 => store(&mut code, random.byte(), 0xB000),
+                4 => store(&mut code, random.byte(), 0xB002),
+                // Set or reset one port C line: speaker, tape or colour set.
+                5 | 6 => store(&mut code, random.byte() & 0x07, 0xB003),
+                7 | 8 => {
+                    // Read a port and keep it where a saved state shows it.
+                    let register = random.below(3) as u8;
+                    code.extend([0xAD, register, 0xB0, 0x85, 0x80 | random.byte()]);
+                }
+                9 => {
+                    // Restart Timer 1 or Timer 2.
+                    let register = random.pick(&[5, 9]);
+                    store(&mut code, random.byte(), 0xB7FF + u16::from(register));
+                    store(
+                        &mut code,
+                        random.byte() & 0x0F,
+                        0xB800 + u16::from(register),
+                    );
+                }
+                10 => store(&mut code, random.pick(&[0x00, 0x40, 0xC0, 0x18]), 0xB80B),
+                11 => {
+                    // How CA2 strobes the printer, then a byte for it.
+                    store(&mut code, random.pick(&[0x08, 0x0A, 0x0C, 0x0E]), 0xB80C);
+                    store(&mut code, random.byte(), 0xB801);
+                }
+                12 => {
+                    let register = random.pick(&[4, 5, 8, 9, 13]);
+                    code.extend([0xAD, register, 0xB8, 0x85, 0x80 | random.byte()]);
+                }
+                _ => code.extend([0xA2, random.byte(), 0xCA, 0xD0, 0xFD]),
+            }
+        }
+        code
+    }
+
+    #[test]
+    fn running_ahead_matches_single_ticks() {
+        let (mut interrupts, mut colours, mut sounds, mut saved, mut printed) = (0, 0, 0, 0, 0);
+        for seed in 1..=32 {
+            let mut random = Random(0x9E37_79B1_u32.wrapping_mul(seed));
+            // SEI; CLD; LDX #$FF; TXS; LDA #$E0; STA $B80E; CLI
+            let mut code = vec![
+                0x78, 0xD8, 0xA2, 0xFF, 0x9A, 0xA9, 0xE0, 0x8D, 0x0E, 0xB8, 0x58,
+            ];
+            store(&mut code, 0xFF, 0xB803);
+            // Port C's low lines are outputs, as the system ROM leaves them,
+            // in all but a few programs.
+            if seed % 8 != 1 {
+                store(&mut code, 0x8A, 0xB003);
+            }
+            let [low, high] = (0xD000 + code.len() as u16).to_le_bytes();
+            code.extend(random_code(&mut random, 0x1800));
+            code.extend([0x4C, low, high]);
+            // PHA; LDA $B804; LDA $B808; INC $70; BNE +2; INC $71; PLA; RTI
+            code.resize(0x2000, 0xEA);
+            code.extend([0x48, 0xAD, 0x04, 0xB8, 0xAD, 0x08, 0xB8]);
+            code.extend([0xE6, 0x70, 0xD0, 0x02, 0xE6, 0x71, 0x68, 0x40]);
+            code.resize(0x3000, 0xEA);
+            code[0x2FFA..].copy_from_slice(&[0x00, 0xF0, 0x00, 0xD0, 0x00, 0xF0]);
+            let mut rom = vec![0xEA; 0x3000];
+            rom.extend(code);
+            let make = || {
+                let mut atom = AcornAtom::new(rom.clone(), 8 * 1024);
+                if seed % 2 == 0 {
+                    atom.insert_tape(vec![
+                        TapePulse::Cycles {
+                            half_period_ns: 208_333,
+                            count: 40,
+                        },
+                        TapePulse::Gap {
+                            duration_ns: 3_000_000,
+                        },
+                        TapePulse::Cycles {
+                            half_period_ns: 416_667,
+                            count: 1_000,
+                        },
+                    ]);
+                }
+                atom
+            };
+            let (mut ran, mut stepped) = (make(), make());
+            for frame in 0..24 {
+                if random.below(3) == 0 {
+                    let key = [AtomKey::A, AtomKey::Shift, AtomKey::Rept][random.below(3)];
+                    let pressed = random.below(2) == 0;
+                    for atom in [&mut ran, &mut stepped] {
+                        atom.set_key(key, pressed);
+                    }
+                }
+                let start = stepped.master_clock;
+                stepped.vdg.take_frame_complete();
+                loop {
+                    stepped.tick();
+                    if stepped.vdg.take_frame_complete() {
+                        break;
+                    }
+                }
+                stepped.frame_count += 1;
+                let taken = stepped.master_clock - start;
+                assert_eq!(
+                    ran.run_native_frame(),
+                    (taken, true),
+                    "seed {seed}, frame {frame}"
+                );
+                let sound = stepped.take_audio_buffer();
+                sounds += sound.windows(2).filter(|pair| pair[0] != pair[1]).count();
+                assert!(
+                    ran.take_audio_buffer() == sound,
+                    "seed {seed}, frame {frame}: sound"
+                );
+                assert!(
+                    ran.framebuffer() == stepped.framebuffer(),
+                    "seed {seed}, frame {frame}: picture"
+                );
+                let paper = stepped.take_printer_output();
+                printed += paper.len();
+                assert_eq!(
+                    ran.take_printer_output(),
+                    paper,
+                    "seed {seed}, frame {frame}"
+                );
+                if frame % 5 == 4 {
+                    let tape = stepped.take_tape_output();
+                    saved += tape.len();
+                    assert!(
+                        ran.take_tape_output() == tape,
+                        "seed {seed}, frame {frame}: tape"
+                    );
+                }
+                assert!(
+                    postcard::to_allocvec(&ran).expect("encode")
+                        == postcard::to_allocvec(&stepped).expect("encode"),
+                    "seed {seed}, frame {frame}: saved state"
+                );
+            }
+            interrupts += u32::from(stepped.ram[0x70]) + 256 * u32::from(stepped.ram[0x71]);
+            let dots = stepped.framebuffer().windows(2);
+            colours += dots.filter(|pair| pair[0] != pair[1]).count();
+        }
+        assert!(
+            interrupts > 500 && colours > 50_000 && sounds > 500 && saved > 500 && printed > 100,
+            "too little: {interrupts} interrupts, {colours} edges, {sounds} sound changes, \
+             {saved} tape pulses, {printed} characters"
+        );
+    }
 
     /// The 8255 mode word the MOS writes at reset: port A out, port B in,
     /// port C upper in, port C lower out. Test ROMs that never run the MOS
